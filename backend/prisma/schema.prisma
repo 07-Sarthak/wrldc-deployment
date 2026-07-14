@@ -1,0 +1,244 @@
+// WRLDC Ticket Management System - Database Schema
+// This schema defines all database tables, relationships, and indexes
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum Role {
+  SUPER_ADMIN
+  DEPARTMENT_ADMIN
+  EMPLOYEE
+}
+
+enum TicketStatus {
+  SUBMITTED
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+  REJECTED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ActionType {
+  LOGIN
+  LOGOUT
+  LOGIN_FAILED
+  CREATE_TICKET
+  ASSIGN_TICKET
+  REASSIGN_TICKET
+  UPDATE_TICKET_STATUS
+  UPDATE_TICKET_PRIORITY
+  REJECT_TICKET
+  CLOSE_TICKET
+  CREATE_USER
+  UPDATE_USER
+  DELETE_USER
+  UPDATE_USER_ROLE
+  CREATE_DEPARTMENT
+  UPDATE_DEPARTMENT
+  DELETE_DEPARTMENT
+  CREATE_CATEGORY
+  UPDATE_CATEGORY
+  DELETE_CATEGORY
+  UPLOAD_ATTACHMENT
+  DELETE_ATTACHMENT
+  ADD_ADMIN_REPLY
+}
+
+// ============================================
+// CORE MODELS
+// ============================================
+
+model User {
+  empId        Int      @id @map("emp_id")
+  email        String   @unique
+  password     String // Hashed with bcrypt
+  name         String
+  phone        String? // Optional phone number
+  designation  String? // Optional job designation/title
+  role         Role     @default(EMPLOYEE)
+  departmentId String?  @map("department_id")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  department      Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  createdTickets  Ticket[]    @relation("TicketCreator")
+  assignedTickets Ticket[]    @relation("TicketAssignee")
+  performedActions TicketHistory[] @relation("PerformedBy")
+  auditLogs       AuditLog[]
+
+  @@index([departmentId], name: "idx_user_department")
+  @@index([role], name: "idx_user_role")
+  @@index([email], name: "idx_user_email")
+  @@map("users")
+}
+
+model Department {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  users       User[]
+  tickets     Ticket[]
+  categories  Category[]
+
+  @@map("departments")
+}
+
+model Category {
+  id           String   @id @default(uuid())
+  name         String
+  description  String?
+  departmentId String   @map("department_id")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  tickets    Ticket[]
+
+  @@unique([name, departmentId])
+  @@index([departmentId], name: "idx_category_department")
+  @@map("categories")
+}
+
+
+
+// ============================================
+// TICKET SYSTEM
+// ============================================
+
+model Ticket {
+  id           String         @id @default(uuid())
+  ticketNumber String         @unique @map("ticket_number") // TKT-YYYY-NNNN
+  subject      String
+  description  String         @db.Text
+  status       TicketStatus   @default(SUBMITTED)
+  priority     TicketPriority @default(MEDIUM)
+
+  // Foreign Keys
+  departmentId String  @map("department_id")
+  categoryId   String  @map("category_id")
+  createdBy    Int     @map("created_by")
+  assignedTo   Int?    @map("assigned_to")
+
+  // Admin fields
+  adminReply      String? @map("admin_reply") @db.Text
+  rejectionReason String? @map("rejection_reason") @db.Text
+
+  // Timestamps
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  resolvedAt DateTime? @map("resolved_at")
+  closedAt   DateTime? @map("closed_at")
+
+  // Relations
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  category   Category   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  creator    User       @relation("TicketCreator", fields: [createdBy], references: [empId], onDelete: Restrict)
+  assignee   User?      @relation("TicketAssignee", fields: [assignedTo], references: [empId], onDelete: SetNull)
+
+  attachments Attachment[]
+  history     TicketHistory[]
+
+  @@index([status], name: "idx_ticket_status")
+  @@index([priority], name: "idx_ticket_priority")
+  @@index([departmentId], name: "idx_ticket_department")
+  @@index([createdBy], name: "idx_ticket_created_by")
+  @@index([assignedTo], name: "idx_ticket_assigned_to")
+  @@index([createdAt], name: "idx_ticket_created_at")
+  @@map("tickets")
+}
+
+model TicketHistory {
+  id            String   @id @default(uuid())
+  ticketId      String   @map("ticket_id")
+  action        String // "STATUS_CHANGE", "ASSIGNED", "REASSIGNED", "PRIORITY_CHANGE", etc.
+  fieldName     String?  @map("field_name") // Field that was changed
+  previousValue String?  @map("previous_value") @db.Text
+  newValue      String?  @map("new_value") @db.Text
+  performedBy   Int      @map("performed_by")
+  reason        String?  @db.Text // For reassignments, rejections, etc.
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  // Relations
+  ticket    Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  performer User   @relation("PerformedBy", fields: [performedBy], references: [empId], onDelete: Restrict)
+
+  @@index([ticketId], name: "idx_ticket_history_ticket")
+  @@index([createdAt], name: "idx_ticket_history_created")
+  @@map("ticket_history")
+}
+
+model Attachment {
+  id           String   @id @default(uuid())
+  ticketId     String   @map("ticket_id")
+  originalName String   @map("original_name")
+  storedName   String   @map("stored_name") // UUID filename
+  mimeType     String   @map("mime_type")
+  size         Int // File size in bytes
+  uploadedBy   String   @map("uploaded_by")
+  uploadedAt   DateTime @default(now()) @map("uploaded_at")
+
+  // Relations
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId], name: "idx_attachment_ticket")
+  @@map("attachments")
+}
+
+// ============================================
+// SESSION & AUDIT
+// ============================================
+
+model Session {
+  sid    String   @id @db.VarChar(255)
+  sess   Json
+  expire DateTime @db.Timestamp(6)
+
+  @@index([expire], name: "idx_session_expire")
+  @@map("sessions")
+}
+
+model AuditLog {
+  id          String     @id @default(uuid())
+  userId      Int?       @map("user_id") // NULL for failed login attempts
+  action      ActionType
+  targetId    String?    @map("target_id") // Ticket ID, User ID, etc.
+  description String     @db.Text
+  ipAddress   String?    @map("ip_address")
+  userAgent   String?    @map("user_agent") @db.Text
+  timestamp   DateTime   @default(now())
+
+  // Relations
+  user User? @relation(fields: [userId], references: [empId], onDelete: SetNull)
+
+  @@index([userId], name: "idx_audit_user")
+  @@index([action], name: "idx_audit_action")
+  @@index([timestamp], name: "idx_audit_timestamp")
+  @@map("audit_logs")
+}
