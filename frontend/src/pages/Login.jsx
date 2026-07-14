@@ -130,23 +130,7 @@ const Login = () => {
                         </button>
                     </form>
 
-                    {/* Demo Credentials */}
-                    <div className="mt-6 pt-6 border-t border-border">
-                        <p className="text-xs text-text-secondary text-center mb-3">
-                            Demo Credentials:
-                        </p>
-                        <div className="space-y-2 text-xs">
-                            <div className="bg-gray-50 dark:bg-gray-800 p-2 rounded">
-                                <strong>Super Admin:</strong> sujalchalke99@gmail.com (ID: 99999) / Admin@123
-                            </div>
-                            <div className="bg-gray-50 dark:bg-gray-800 p-2 rounded">
-                                <strong>IT Admin:</strong> sarthak@wrldc.in (ID: 10001) / Sarthak@123
-                            </div>
-                            <div className="bg-gray-50 dark:bg-gray-800 p-2 rounded">
-                                <strong>Employee:</strong> aboli@wrldc.in (ID: 10002) / Aboli@123
-                            </div>
-                        </div>
-                    </div>
+                    {/* Demo credentials removed */}
                 </div>
 
                 {/* Footer */}
